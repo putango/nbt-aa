@@ -4,6 +4,12 @@ Versions are named after the build date of the installer payload. Since 2026-12-
 GitHub build's name (`2026.12.07.17-b345a1ff`: UTC date, run number, commit) with `+CLEAN` or `+DIRTY`; iDrive's
 Settings > About shows it for each slot.
 
+## Unreleased (putango/nbt-aa: valinet `8b619f4` + Kammelleon/NBT-CarPlay `2abd0b7`)
+
+
+- **Reverse:** the CarPlay picture goes as soon as reverse is engaged or the parking assistant comes on, not about
+  half a second later, which could reset the head unit from the second reverse of a boot on (see
+
 ## Unreleased (fork valinet/nbt-android-auto)
 
 - **Installer:** every command is checked before it is sent: nothing outside the two installed folders, no `.` / `..`,

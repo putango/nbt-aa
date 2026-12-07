@@ -24,7 +24,7 @@
  *
  * Threads
  *   main, inside NvKdLaunch: reads the FIFO, cuts it into access units, decodes, writes the picture as NV12 into a
- *     three-picture mailbox (the newest picture replaces one not yet taken); runs the window policy every <= 100 ms
+ *     three-picture mailbox (the newest picture replaces one not yet taken); runs the window policy every <= 20 ms
  *   display: takes the newest picture and, while the window is shown, uploads it (VideoFrame) and presents it
  *     (VideoRenderFrame); with nothing new for decoder.repeat ms, the last picture again (the car fades the window out
  *     when no picture comes for a short while: still screens such as YouTube Music flickered)
@@ -78,6 +78,11 @@
 #define RT_DIR "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 #define HIDDEN_FILE "/fs/ram3/nbt-aa-hidden"
 #define STATE_FILE "/fs/ram3/nbt-aa-state"
+/* written by the HMI plugin: gear (2 = reverse) and parking assistant (1 = on screen) */
+#define GEAR_FILE "/fs/ram3/nbt-aa-gear"
+#define PDC_FILE "/fs/ram3/nbt-aa-pdc"
+#define GEAR_REVERSE 2
+#define PDC_ON 1
 #define LAYER_VIDEO 1052
 #define STREAM_ID (-28)   /* -> layer 1024, EARLYVIDEO */
 
@@ -1998,11 +2003,51 @@ static int debug_interaction(long long now)
     return on;
 }
 
+/* first number in the file ('{"gear":2}'), -1 if none */
+static int car_value(const char* path)
+{
+    char text[64];
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    const ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    text[n > 0 ? n : 0] = 0;
+    const char* d = text;
+    while (*d && (*d < '0' || *d > '9'))
+        ++d;
+    return *d ? atoi(d) : -1;
+}
+
+/* 2: reverse just engaged (for 1 s), 1: parking assistant on, 0: neither.
+ * Our picture has to stop at once: the window server needs about 0.25 s of silence from our stream before the
+ * camera's stream starts, otherwise it asserts when the camera closes and the head unit resets (DECODER.md). */
+static int camera_coming(long long now)
+{
+    static long long read_at, reverse_until;
+    static int gear = -1, pdc = -1;
+    if (now >= read_at) {
+        read_at = now + 20;
+        /* the plugin empties the file before writing: no number keeps the last value */
+        const int g = car_value(GEAR_FILE), p = car_value(PDC_FILE);
+        if (g >= 0) {
+            if (g == GEAR_REVERSE && gear != GEAR_REVERSE)
+                reverse_until = now + 1000;
+            gear = g;
+        }
+        if (p >= 0)
+            pdc = p;
+    }
+    return now < reverse_until ? 2 : pdc == PDC_ON;
+}
+
 static void window_policy(void)
 {
     const long long now = now_ms();
+    const int camera = camera_coming(now);   /* 2: reverse just engaged, 1: parking assistant on */
     /* a picture of this session first: the stream still holds the previous session's last one */
-    int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now);
+    int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now) &&
+               camera != 2;
     if (show && g_opt.stale_ms && now - g_win.last_picture >= g_opt.stale_ms) {
         if (!g_win.stale_said)
             say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
@@ -2014,7 +2059,7 @@ static void window_policy(void)
     else {
         if (!g_win.hide_from)
             g_win.hide_from = now + 400;
-        if (g_win.shown == 1 && now < g_win.hide_from)
+        if (g_win.shown == 1 && now < g_win.hide_from && !camera)
             show = 1;   /* not yet */
     }
     if (!g_car.ready || (show == g_win.shown && now < g_win.refresh_at)) {
@@ -2022,7 +2067,8 @@ static void window_policy(void)
         return;
     }
     if (show != g_win.shown)
-        say("window: %s", show ? "shown" : "hidden");
+        say("window: %s%s", show ? "shown" : "hidden",
+            show || !camera ? "" : camera == 2 ? " at once (reverse)" : " at once (parking assistant)");
     window_set(show);
     g_win.shown = show;
     g_win.refresh_at = now + 2000;
@@ -2491,7 +2537,8 @@ static int read_session(int fd)
             fd_set in;
             FD_ZERO(&in);
             FD_SET(fd, &in);
-            struct timeval wait = {0, 100000};
+            /* 20 ms: reverse has to be seen quickly (camera_coming) */
+            struct timeval wait = {0, 20000};
             if (select(fd + 1, &in, 0, 0, &wait) <= 0)
                 continue;
         }

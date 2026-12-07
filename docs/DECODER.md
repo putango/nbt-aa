@@ -64,7 +64,7 @@ Inside `nbt_decoder`:
   into access units (a new one starts with AUD, SPS, PPS, SEI or types 14-18 after a slice, or with a slice whose
   `first_mb_in_slice` is 0), decodes them with FFmpeg (one thread, low delay), converts I420 to NV12 and puts the
   picture into a three-picture mailbox; a picture not yet taken is replaced by the newer one. It also runs the window
-  policy at least every 100 ms.
+  policy at least every 20 ms.
 - **Display thread:** takes the newest picture and, while the window is shown, uploads it (`VideoFrame`) and presents
   it (`VideoRenderFrame`). With nothing new for 50 ms (`decoder.repeat`) it hands the car the last picture again: the car
   fades the window out when no picture comes for a short while. On still screens the phone sends few pictures
@@ -73,11 +73,22 @@ Inside `nbt_decoder`:
 - **Window policy:** shown while the Android Auto page is in front (no `/fs/ram3/nbt-aa-hidden`), the session runs
   (`/fs/ram3/nbt-aa-state` says `state=running` and is at most 5 s old; a stop counts after 1.5 s), the session has
   sent its first picture and pictures keep coming (`decoder.stale`). Hiding waits 400 ms so short page changes do not
-  blink; position, size, z-order and visibility are set again every 2 s.
+  blink, except for BMW's camera: with reverse just engaged (`/fs/ram3/nbt-aa-gear` turns 2, for 1 s) or the parking
+  assistant on (`/fs/ram3/nbt-aa-pdc` is 1) the picture goes at once (see below). Position, size, z-order and
+  visibility are set again every 2 s.
 - `SIGTERM` hides the window, closes the car stream (`VideoStreamDestroy`, `VideoBufferDestroy`, `VideoClose`; also
   when hardware decoding is given up) and ends the program with `_exit()`; returning through `NvKdLaunch` crashed in
   the libraries' cleanup. Without the close the stream stayed in the window server after the process ended, as it
   looks: the next `nbt_decoder` (service restart) showed garbage and the head unit went down (car 2026-11-24).
+
+**Reverse and the head unit reset.** The window server composes the screen at the pace of our stream. When the
+stream goes silent it draws nothing for about 0.25 s and then says "missed frame mode on". If the camera's stream
+starts before that, the server can stop at `WalServerInterface_NVIDIA.cpp(1526)` "buffer[curr].m_bufLock" (window 1024)
+when the camera closes, and the head unit resets. With the 0.4 s wait above this happened when the camera came
+quickly, usually from the second reverse of a boot on (the first is slower: BMW's video app registers with the server
+first). So the picture goes as soon as reverse is engaged, which leaves about half a second of silence before the
+camera's stream. In the system log, "missed frame mode on" should come before the camera's "NEW STREAM" at every
+reverse.
 
 `nbt_decoder --bench FILE` decodes a recorded stream as fast as possible and prints the rate, without the display.
 
