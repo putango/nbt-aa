@@ -1,5 +1,16 @@
 # NBT CarPlay / Android Auto
 
+> **This fork (putango/nbt-aa):** [valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto) release
+> `v2026.12.08.16-8b619f46` plus the **reverse-gear fix** by Kammelleon
+> ([Kammelleon/NBT-CarPlay 2abd0b7](https://github.com/Kammelleon/NBT-CarPlay/commit/2abd0b7), the same change as
+> [JayJay3071/nbt-android-auto#101](https://github.com/JayJay3071/nbt-android-auto/pull/101)): the head unit no longer
+> resets after shifting into reverse with CarPlay on screen. Only `nbt_decoder` differs from valinet's release; it is
+> built with the open QNX 6.5 toolchain (GCC 4.4.2, [mbalous/nbt-android-auto](https://github.com/mbalous/nbt-android-auto)
+> `toolchain/`), every other file is valinet's, byte for byte (`.github/workflows/open-build.yml`,
+> `scripts/build_open_decoder.py`). Downloads: [Releases](https://github.com/putango/nbt-aa/releases). Personal,
+> non-commercial use only (PolyForm Noncommercial 1.0.0, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md)). Use at your
+> own risk; the rest of this README is valinet's.
+
 Wired **Android Auto** and **Apple CarPlay** for the **original BMW NBT** head unit (F-series iDrive, 2013–2016,
 QNX 6.5 on x86). No adapter and no extra hardware: the phone plugs into the NBT's own USB port, the picture runs
 through the car's video path, the sound plays through the car, and the iDrive controller does the rest. Wireless
