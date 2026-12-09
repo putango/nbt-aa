@@ -6,9 +6,9 @@ Settings > About shows it for each slot.
 
 ## Unreleased (putango/nbt-aa: valinet `8b619f4` + Kammelleon/NBT-CarPlay `2abd0b7`)
 
-
 - **Reverse:** the CarPlay picture goes as soon as reverse is engaged or the parking assistant comes on, not about
   half a second later, which could reset the head unit from the second reverse of a boot on (see
+  [docs/DECODER.md](docs/DECODER.md)).
 
 ## Unreleased (fork valinet/nbt-android-auto)
 
